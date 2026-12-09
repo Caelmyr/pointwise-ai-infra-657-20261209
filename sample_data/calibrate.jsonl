@@ -1,0 +1,7 @@
+{"op":"summarize","origin":0,"samples":[{"x":1,"y":2},{"x":0,"y":0}]}
+{"op":"open","weight":0}
+{"op":"round","tickets":[{"id":"west","parts":[{"origin":0,"gradient":-2,"curvature":1,"count":2}]},{"id":"quiet","parts":[{"origin":0,"gradient":0,"curvature":0,"count":2}]}]}
+{"op":"probe","x":2}
+{"op":"probe","x":2,"revision":0}
+{"op":"history"}
+{"op":"close"}

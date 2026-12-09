@@ -1,0 +1,7 @@
+services:
+  bench:
+    build: .
+    network_mode: none
+    stdin_open: true
+    mem_limit: 96m
+    cpus: 1
