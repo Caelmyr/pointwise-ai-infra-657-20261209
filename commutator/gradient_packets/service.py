@@ -1,5 +1,5 @@
 from .contracts import InvalidPacket, Ticket
-from .reduction import combine_parts, round_ratio
+from .reduction import combine_at, combine_parts, round_ratio
 
 
 def parse_pair(raw):
@@ -18,5 +18,5 @@ def describe(ticket):
 
 
 def evaluate(ticket, weight):
-    summary = combine_parts(ticket.parts)
+    summary = combine_at(ticket.parts, weight)
     return weight - round_ratio(summary.gradient, summary.count)

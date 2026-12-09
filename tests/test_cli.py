@@ -109,3 +109,42 @@ class TestCLI(unittest.TestCase):
         self.assertEqual(outputs[4]['seen_tickets'], 2)
         self.assertEqual(outputs[6]['adopted'], ['c', 'd'])
         self.assertEqual(outputs[7], {'revision': 1, 'prediction': -36})
+
+    def test_replay_128_rounds_with_pending_confirmations_and_readbacks(self):
+        first = {'origin': 0, 'gradient': -3, 'curvature': 2, 'count': 2}
+        second = {'origin': 0, 'gradient': 1, 'curvature': 1, 'count': 2}
+        operations = [{'op': 'open', 'weight': 0}]
+        for index in range(128):
+            operations.append({'op': 'round', 'tickets': [
+                {'id': f'{index}-first', 'parts': [first]},
+                {'id': f'{index}-second', 'parts': [second]}]})
+            operations.append({'op': 'confirm', 'ticket': f'{index}-second',
+                               'revision': 2 * index + 1, 'x': index + 1, 'expected': 0})
+            operations.append({'op': 'probe', 'x': -2})
+        operations += [{'op': 'pending'}, {'op': 'inspect'},
+                       {'op': 'lookup_tickets', 'tickets': ['0-first', '0-second', '127-second']},
+                       {'op': 'probe', 'x': 3, 'revision': 1},
+                       {'op': 'history', 'limit': 3}]
+        output = self.run_bytes(''.join(json.dumps(item)+'\n' for item in operations).encode())
+        self.assertEqual(len(output), len(operations))
+        for index in range(128):
+            published, confirmed, probed = output[1 + 3*index:1 + 3*index + 3]
+            self.assertEqual(published, {'revision': 2*index+1, 'weight': 2,
+                                         'adopted': [f'{index}-first'],
+                                         'pending': [f'{index}-second']})
+            self.assertEqual(confirmed, {'revision': 2*index+2, 'weight': 0,
+                                         'adopted': [f'{index}-second']})
+            self.assertEqual(probed, {'revision': 2*index+2, 'prediction': 0})
+        pending, status, lookup, old_probe, page = output[-5:]
+        self.assertEqual(pending, {'revision': 256, 'pending': []})
+        self.assertEqual(status['seen_tickets'], 256)
+        self.assertEqual(status['adopted_tickets'], 256)
+        self.assertEqual(status['pending_tickets'], 0)
+        self.assertEqual(status['confirmed'], 128)
+        self.assertEqual(lookup['tickets'], [
+            {'ticket': '0-first', 'state': 'adopted', 'revision': 1},
+            {'ticket': '0-second', 'state': 'adopted', 'revision': 2},
+            {'ticket': '127-second', 'state': 'adopted', 'revision': 256}])
+        self.assertEqual(old_probe, {'revision': 1, 'prediction': 6})
+        self.assertEqual([entry['revision'] for entry in page['entries']], [0, 1, 2])
+        self.assertEqual(page['next_after'], 2)

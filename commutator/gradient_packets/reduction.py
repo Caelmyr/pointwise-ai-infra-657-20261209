@@ -32,3 +32,14 @@ def combine_parts(parts):
         gradient += part.gradient
         curvature += part.curvature
     return Summary(count, gradient, curvature)
+
+
+def combine_at(parts, weight):
+    count = 0
+    gradient = 0
+    curvature = 0
+    for part in parts:
+        count += part.count
+        gradient += part.gradient + part.curvature * (weight - part.origin)
+        curvature += part.curvature
+    return Summary(count, gradient, curvature)

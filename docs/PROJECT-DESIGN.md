@@ -20,3 +20,6 @@ A session owns the publication history and routes requests to the appropriate co
 | TRAP-57 | The same confirmation receipt can be read again without creating another revision. | `commutator/model_revisions/service.py` | `tests/test_revisions.py` |
 | TRAP-24 | Halfway signed updates round to the nearest even lattice point. | `commutator/gradient_packets/reduction.py` | `tests/test_summaries.py` |
 | TRAP-26 | A confirmation against an aged revision leaves the current state intact. | `commutator/model_revisions/service.py` | `tests/test_revisions.py` |
+| TRAP-61 | Equivalent observations give the same update from any worker origin or partition. | `commutator/gradient_packets/reduction.py` | `tests/test_summaries.py` |
+| TRAP-62 | A round whose tickets do not commute adopts one ticket and defers the other. | `commutator/batch_decisions/policy.py` | `tests/test_rounds.py` |
+| TRAP-63 | A retained ticket is confirmed against the then-current model, not its arrival proposal. | `commutator/batch_decisions/policy.py` | `tests/test_rounds.py` |

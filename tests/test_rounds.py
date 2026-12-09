@@ -4,7 +4,7 @@ from commutator.batch_decisions.contracts import BatchError, Pair
 from commutator.batch_decisions.service import BatchDecisions
 from commutator.batch_decisions.support import TicketLookup
 from commutator.gradient_packets.contracts import Ticket, WorkerPart
-from commutator.model_revisions.contracts import ModelError
+from commutator.model_revisions.contracts import Confirmation, ModelError
 from commutator.model_revisions.service import Revisions
 
 
@@ -72,3 +72,55 @@ class TestRound(unittest.TestCase):
         self.assertEqual(self.decisions.inspect()['adopted_tickets'], 64)
         for index in range(33):
             self.assertEqual(self.model.probe(5, index), {'revision': index, 'prediction': 0})
+
+    def test_order_independent_round_still_adopts_both_tickets(self):
+        left = Ticket('left', (WorkerPart(0, -3, 1, 2),))
+        right = Ticket('right', (WorkerPart(0, -2, 1, 2),))
+        result = self.decisions.apply(Pair(left, right))
+        self.assertEqual(result, {'revision': 1, 'weight': 2, 'adopted': ['left', 'right'], 'pending': []})
+        self.assertEqual(self.decisions.inspect()['pending_tickets'], 0)
+
+    def test_non_commuting_round_adopts_one_ticket_and_defers_the_other(self):
+        first = Ticket('first', (WorkerPart(0, -3, 2, 2),))
+        second = Ticket('second', (WorkerPart(0, 1, 1, 2),))
+        result = self.decisions.apply(Pair(first, second))
+        self.assertEqual(result, {'revision': 1, 'weight': 2, 'adopted': ['first'], 'pending': ['second']})
+        self.assertEqual(self.decisions.ticket('second'),
+                         {'state': 'pending', 'ticket': 'second', 'arrived_at': 1, 'samples': 2})
+        self.assertEqual(self.decisions.ticket('first'),
+                         {'state': 'adopted', 'ticket': 'first', 'revision': 1})
+        # An immediate confirmation completes the left-then-right order.
+        receipt = self.decisions.confirm(Confirmation('second', 1, 4, 0))
+        self.assertEqual(receipt, {'revision': 2, 'weight': 0, 'adopted': ['second']})
+        self.assertEqual(self.decisions.pending(), {'revision': 2, 'pending': []})
+        # A repeated delivery of the same confirmation returns the original receipt.
+        self.assertEqual(self.decisions.confirm(Confirmation('second', 1, 4, 0)), receipt)
+        self.assertEqual(self.model.current.revision, 2)
+        with self.assertRaises(ModelError) as captured:
+            self.decisions.confirm(Confirmation('second', 1, 4, 4))
+        self.assertEqual(captured.exception.code, 'already_adopted')
+
+    def test_pending_confirmation_is_checked_against_the_current_model(self):
+        first = Ticket('first', (WorkerPart(0, -3, 2, 2),))
+        second = Ticket('second', (WorkerPart(0, 1, 1, 2),))
+        self.decisions.apply(Pair(first, second))
+        boost = Ticket('boost', (WorkerPart(0, -5, 1, 1),))
+        quiet = Ticket('quiet', (WorkerPart(0, 0, 0, 1),))
+        result = self.decisions.apply(Pair(boost, quiet))
+        self.assertEqual(result, {'revision': 2, 'weight': 5,
+                                  'adopted': ['boost', 'quiet'], 'pending': ['second']})
+        # A stale revision keeps the pending ticket and the current revision.
+        with self.assertRaises(ModelError) as captured:
+            self.decisions.confirm(Confirmation('second', 1, 2, 4))
+        self.assertEqual(captured.exception.code, 'stale_revision')
+        # A mismatched prediction keeps the pending ticket and the current revision.
+        with self.assertRaises(ModelError) as captured:
+            self.decisions.confirm(Confirmation('second', 2, 2, 2))
+        self.assertEqual(captured.exception.code, 'prediction_mismatch')
+        self.assertEqual(self.model.current.revision, 2)
+        self.assertEqual(self.decisions.ticket('second')['state'], 'pending')
+        # The deferred ticket is applied to the current coefficient: 5 - round(6/2) = 2.
+        receipt = self.decisions.confirm(Confirmation('second', 2, 2, 4))
+        self.assertEqual(receipt, {'revision': 3, 'weight': 2, 'adopted': ['second']})
+        self.assertEqual(self.decisions.ticket('second'),
+                         {'state': 'adopted', 'ticket': 'second', 'revision': 3})

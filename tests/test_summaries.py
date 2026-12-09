@@ -35,6 +35,27 @@ class TestSummary(unittest.TestCase):
         self.assertEqual(evaluate(Ticket('joined', (WorkerPart(4, 15, 4, 10),)), 4), 2)
         self.assertEqual(evaluate(Ticket('reversed', (tail, common)), 4), 2)
 
+    def test_update_is_independent_of_worker_origin_and_partition(self):
+        # Equivalent observations reported from any legal worker coefficient
+        # and any partitioning give the same update on the current model.
+        whole = Ticket('whole', (WorkerPart(5, 9, 3, 4),))
+        plain = Ticket('plain', (WorkerPart(0, -6, 3, 4),))
+        split = Ticket('split', (WorkerPart(0, -8, 2, 2), WorkerPart(5, 7, 1, 2)))
+        for weight in (-3, 0, 2, 17):
+            with self.subTest(weight=weight):
+                self.assertEqual(evaluate(whole, weight), evaluate(plain, weight))
+                self.assertEqual(evaluate(split, weight), evaluate(plain, weight))
+
+    def test_collected_parts_from_different_origins_agree_on_the_model(self):
+        rows = [{'x': 1, 'y': 3}, {'x': 1, 'y': 5}, {'x': 0, 'y': 7}, {'x': -1, 'y': 2}]
+        low = WorkerPart(**collect_samples(0, rows)['part'])
+        high = WorkerPart(**collect_samples(5, rows)['part'])
+        self.assertNotEqual(low.gradient, high.gradient)
+        for weight in (-1, 0, 4):
+            with self.subTest(weight=weight):
+                self.assertEqual(evaluate(Ticket('low', (low,)), weight),
+                                 evaluate(Ticket('high', (high,)), weight))
+
     def test_worker_direct_residuals_are_signed(self):
         actual = collect_samples(2, [{'x': -1, 'y': -4}, {'x': 0, 'y': 5}, {'x': 1, 'y': 3}])
         self.assertEqual(actual, {'part': {'origin': 2, 'gradient': -3, 'curvature': 2, 'count': 3},

@@ -20,6 +20,13 @@ class Pair:
 
 @dataclass(frozen=True, slots=True)
 class Pending:
+    """A ticket deferred by its round and still awaiting confirmation.
+
+    arrived_at is the revision published by the deferring round. proposed_weight
+    is the coefficient the ticket would have produced at arrival; confirmation
+    always recomputes the target against the then-current model.
+    """
+
     ticket: Ticket
     proposed_weight: int
     arrived_at: int
